@@ -369,7 +369,7 @@ func (w *watch) Dispatch(ev []FSEvent) {
 						return
 					}
 					// Heal failed: forward the flags (consumer full-scans).
-				case !w.healDisabled && replayHistorical.Load() && w.replaying:
+				case !w.healDisabled && replayHistorical.Load() && (w.replaying || (!w.live && w.delivered)):
 					// Drop during a heal's replay. Drop flags are delivery-time
 					// annotations, not journaled (measured 2026-10-11:
 					// flagged records sit at fresh delivery holes, and zero
@@ -383,6 +383,17 @@ func (w *watch) Dispatch(ev []FSEvent) {
 					// each flag fed the consumer's full-scan loop (measured
 					// 2026-10-13: 32 forwards in 45 min). The flagged record
 					// flows on with any real content.
+					//
+					// The boot stream (started from the seeded position, not
+					// by a heal) replays too but never sets replaying: once
+					// it has examined a record (delivered) the journal
+					// provably covers its start, so its flags are the same
+					// delivery holes and defer the same way. Measured
+					// 2026-11-24: 188 boot-replay flags forwarded within 5 s
+					// of a restart, each a consumer full-folder scan, all
+					// after tens of thousands of delivered records. Only a
+					// flag on the very first record still forwards (the
+					// journal may not reach the seed).
 					if !w.hasPending {
 						w.pendingFrom = w.lastID.Load()
 						w.pendingTarget = ev[i].ID

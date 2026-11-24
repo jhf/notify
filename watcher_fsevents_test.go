@@ -390,6 +390,56 @@ func TestDispatchForwardsBootReplayFlags(t *testing.T) {
 	}
 }
 
+func TestDispatchDefersBootReplayHoles(t *testing.T) {
+	// The boot stream (started from the seeded position, not by a heal:
+	// live and replaying both unset) that has already examined a record
+	// proves the journal covers its start, so a later drop flag marks a
+	// delivery hole like any mid-replay flag: it is stripped and deferred
+	// to ONE follow-up heal at HistoryDone, never forwarded. Measured
+	// 2026-11-24: 188 boot-replay flags forwarded within 5 s of a restart,
+	// each a consumer full-folder scan. Teeth: before the fix the flag hit
+	// the forward branch and the consumer saw MustScanSubDirs.
+	replayHistorical.Store(true)
+	defer replayHistorical.Store(false)
+
+	c := make(chan EventInfo, 64)
+	var heals int
+	var healFrom, healTarget uint64
+	w := &watch{
+		c:      c,
+		path:   "/watched",
+		events: uint32(Create | FSEventsMustScanSubDirs | FSEventsUserDropped | FSEventsKernelDropped),
+		isrec:  1,
+	}
+	w.restartStream = func(sinceID uint64) error {
+		heals++
+		healFrom = sinceID
+		healTarget = w.healTargetID.Load()
+		return nil
+	}
+	ud := uint32(FSEventsUserDropped | FSEventsMustScanSubDirs)
+
+	w.Dispatch([]FSEvent{{Path: "/watched/a", Flags: uint32(FSEventsCreated | FSEventsIsFile), ID: 10}})
+	w.Dispatch([]FSEvent{
+		{Path: "/watched", Flags: ud, ID: 20},
+		{Path: "/watched", Flags: ud, ID: 30},
+	})
+	if heals != 0 {
+		t.Fatalf("boot-replay flags must defer, heals=%d", heals)
+	}
+	w.Dispatch([]FSEvent{{Flags: uint32(FSEventsHistoryDone), ID: 31}})
+	if heals != 1 || healFrom != 10 || healTarget != 30 {
+		t.Fatalf("want one follow-up heal from=10 target=30, got heals=%d from=%d target=%d", heals, healFrom, healTarget)
+	}
+
+	close(c)
+	for ei := range c {
+		if ei.Event()&(FSEventsMustScanSubDirs|FSEventsUserDropped) != 0 {
+			t.Fatalf("boot-replay hole forwarded to the consumer: %v %q", ei.Event(), ei.Path())
+		}
+	}
+}
+
 func TestDispatchHealsMidReplayFlag(t *testing.T) {
 	// A flagged record arriving mid-replay (the stream has already examined
 	// records, so the journal provably covers the replay start) marks a hole
