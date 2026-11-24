@@ -24,6 +24,8 @@ feature and is kept as a single branch; the pieces in order:
 | `9a7d1df` | 1 s stream latency instead of 0 (batches events; far fewer wakeups) |
 | `6de31c6` | IgnoreSelf: filter our own process's events server-side via FSEvents device-independent filtering |
 | `2721ae2` | Poll-only mode (`SetPollOnly`): replay the journal periodically instead of holding a live stream; the watcher becomes an occasional batch reader |
+| `ace5ec5` | IgnoreSelf becomes opt-in (`SetIgnoreSelf`); tests reset latency to 0 |
+| `13a2142` | Defer boot-replay drop holes: once the boot stream has examined a record, its drop flags are delivery holes like a heal replay's and defer to one follow-up heal instead of forwarding (measured 2026-11-24: 188 forwards within 5 s of a restart, each a consumer full-folder scan) |
 
 ## Headline results (in syncthing, on this fork, Oct 2026)
 
