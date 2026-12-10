@@ -81,21 +81,21 @@ Traverse:
 		if err != nil {
 			return err
 		}
-		names, err := f.Readdirnames(-1)
+		// The entry type comes from the directory listing (d_type), so
+		// non-directories cost no stat call. Go falls back to lstat only
+		// when the filesystem does not report a type.
+		entries, err := f.ReadDir(-1)
 		f.Close()
 		if err != nil {
 			return err
 		}
-		for _, name := range names {
-			name = filepath.Join(nd.Name, name)
+		for _, entry := range entries {
+			name := filepath.Join(nd.Name, entry.Name())
 			if doNotWatch != nil && doNotWatch(name) {
 				continue
 			}
-			fi, err := os.Lstat(name)
-			if err != nil {
-				return err
-			}
-			if fi.Mode()&(os.ModeSymlink|os.ModeDir) == os.ModeDir {
+			// A symlink lists as a symlink, never as a directory.
+			if entry.IsDir() {
 				stack = append(stack, nd.addchild(name, name[len(nd.Name)+1:]))
 			}
 		}
