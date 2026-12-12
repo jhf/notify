@@ -10,6 +10,7 @@ package notify
 import (
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -584,4 +585,41 @@ func TestDispatchLossyReplayForwardsOneRootRescan(t *testing.T) {
 		t.Fatal("post-verdict drop flag must not be deferred")
 	}
 	close(c2)
+}
+
+// TestDispatchLogsUnhealedRootRescans: every root rescan the watch sends
+// without a heal attempt leaves a heal-log line naming its source. 2026-12-11
+// 21:39:18 a root MustScanSubDirs reached syncthing (a full scan) with no
+// line: either the synthetic flag for a full consumer channel or a drop flag
+// without UserDropped, and nothing told which.
+func TestDispatchLogsUnhealedRootRescans(t *testing.T) {
+	var lines []string
+	old := healprintf
+	healprintf = func(format string, v ...interface{}) { lines = append(lines, fmt.Sprintf(format, v...)) }
+	defer func() { healprintf = old }()
+	has := func(sub string) bool {
+		for _, l := range lines {
+			if strings.Contains(l, sub) {
+				return true
+			}
+		}
+		return false
+	}
+
+	c := make(chan EventInfo, 1)
+	w := &watch{c: c, path: "/watched", events: uint32(FSEventsCreated), isrec: 1, flushed: true}
+	w.Dispatch([]FSEvent{{Path: "/watched/a", Flags: FSEventsCreated}, {Path: "/watched/b", Flags: FSEventsCreated}})
+	<-c
+	w.Dispatch(nil)
+	if !has("synthetic drop flag path=/watched dropped=1") {
+		t.Errorf("synthetic root rescan left no heal-log line: %q", lines)
+	}
+
+	lines = nil
+	c2 := make(chan EventInfo, 8)
+	w2 := &watch{c: c2, path: "/watched", events: uint32(Create | FSEventsMustScanSubDirs | FSEventsKernelDropped), isrec: 1, flushed: true, live: true}
+	w2.Dispatch([]FSEvent{{Path: "/watched", Flags: uint32(FSEventsMustScanSubDirs | FSEventsKernelDropped), ID: 7}})
+	if !has("flag FORWARDED path=/watched ID=7") {
+		t.Errorf("kernel drop flag forwarded with no heal-log line: %q", lines)
+	}
 }

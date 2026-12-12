@@ -230,7 +230,8 @@ func (w *watch) strip(base string, set uint32) uint32 {
 // channel is still full the count is kept and the next Dispatch retries, so
 // the signal is never lost.
 func (w *watch) flushDropped() {
-	if w.dropped.Load() == 0 {
+	n := w.dropped.Load()
+	if n == 0 {
 		return
 	}
 	select {
@@ -239,6 +240,7 @@ func (w *watch) flushDropped() {
 		event: FSEventsMustScanSubDirs,
 	}:
 		w.dropped.Store(0)
+		healprintf("synthetic drop flag path=%s dropped=%d: consumer channel was full\n", w.path, n)
 	default:
 	}
 }
@@ -408,6 +410,12 @@ func (w *watch) Dispatch(ev []FSEvent) {
 					healprintf("flag FORWARDED path=%s ID=%d flags=0x%x target=%d live=%v healDisabled=%v replayHistorical=%v\n",
 						w.path, ev[i].ID, ev[i].Flags, target, w.live, w.healDisabled, replayHistorical.Load())
 				}
+			} else {
+				// Without UserDropped the loss is fseventsd's own (kernel
+				// queue overflow): the journal lacks the events, no replay
+				// can recover them, and the flag goes to the consumer.
+				healprintf("flag FORWARDED path=%s ID=%d flags=0x%x: not UserDropped, not healable by replay\n",
+					w.path, ev[i].ID, ev[i].Flags)
 			}
 			if ev[i].Flags&failure != 0 && failure&events == 0 {
 				// TODO(rjeczalik): missing error handling
