@@ -27,6 +27,7 @@ feature and is kept as a single branch; the pieces in order:
 | `ace5ec5` | IgnoreSelf becomes opt-in (`SetIgnoreSelf`); tests reset latency to 0 |
 | `13a2142` | Defer boot-replay drop holes: once the boot stream has examined a record, its drop flags are delivery holes like a heal replay's and defer to one follow-up heal instead of forwarding (measured 2026-11-24: 188 forwards within 5 s of a restart, each a consumer full-folder scan) |
 | `1613223` | inotify: `node.AddDir` takes entry types from the directory listing (`File.ReadDir`, d_type) instead of lstat'ing every name; cold walk of 291,137 entries on a btrfs HDD 6m25.7s → 1m43.2s (2026-12-10) |
+| `fab8fd9` | Heal log names every root rescan sent without a heal attempt: the synthetic flag after a full consumer channel, and a drop flag without UserDropped (2026-12-11 21:39:18: one of them cost the Mac a full scan, unattributable) |
 
 ## Headline results (in syncthing, on this fork, Oct 2026)
 
