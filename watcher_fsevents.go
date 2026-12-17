@@ -272,6 +272,11 @@ func (w *watch) healFrom(fromID, targetID uint64) bool {
 		healprintf("heal ABORT path=%s target=%d: no restartStream\n", w.path, targetID)
 		return false
 	}
+	if next, reset := w.journalReset(fromID); reset {
+		// Nothing to replay above the head; the consumer full-scans.
+		w.lastID.Store(next)
+		return false
+	}
 	w.healTargetID.Store(targetID)
 	if err := w.restartStream(fromID); err != nil {
 		w.healDisabled = true

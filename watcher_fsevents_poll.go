@@ -63,6 +63,10 @@ func (w *watch) pollHistoryDone(id uint64, d time.Duration) {
 		w.stream.Stop()
 	}
 	w.live = false
+	if next, reset := w.journalReset(from); reset {
+		w.lastID.Store(next)
+		from = next
+	}
 	healprintf("poll done path=%s ID=%d next from=%d in=%v\n", w.path, id, from, d)
 	if w.scheduleRestart != nil {
 		w.scheduleRestart(from, d)
