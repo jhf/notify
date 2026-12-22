@@ -29,6 +29,7 @@ feature and is kept as a single branch; the pieces in order:
 | `1613223` | inotify: `node.AddDir` takes entry types from the directory listing (`File.ReadDir`, d_type) instead of lstat'ing every name; cold walk of 291,137 entries on a btrfs HDD 6m25.7s → 1m43.2s (2026-12-10) |
 | `fab8fd9` | Heal log names every root rescan sent without a heal attempt: the synthetic flag after a full consumer channel, and a drop flag without UserDropped (2026-12-11 21:39:18: one of them cost the Mac a full scan, unattributable) |
 | `4856f38` | Journal ID reset: a replay start above `FSEventsGetCurrentEventId` (fseventsd restarted its ID space, 2026-12-16: head 27.9M under a 3.54G cursor, 20 h of silently missed changes) forwards one root `EventIdsWrapped` and continues from the head; an undelivered signal keeps the cursor so the next poll retries |
+| `16b2be0` | A poll chain with unresolved holes that finds no smaller range for 5 minutes forwards one root rescan and continues from the head (2026-12-22: the range grew from 9.8M to 16.2M IDs in 15 minutes, fseventsd at 73-75% CPU). `MoveSinceEventID` lets a restarted watch start from what its consumer has processed |
 
 ## Headline results (in syncthing, on this fork, Oct 2026)
 
