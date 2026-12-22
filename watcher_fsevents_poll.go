@@ -40,6 +40,26 @@ func PollInterval() time.Duration {
 	return time.Duration(pollOnlyNanos.Load())
 }
 
+// pollStuckAfter bounds how long a poll chain may keep replaying from an
+// unresolved hole without getting closer to the head of the journal. The
+// range is replayed whole every round, and on a busy machine each round
+// collects a new hole near its start while the head moves on. Measured
+// 2026-12-22: from 18:25:50 to 18:40:59 the replayed range grew from 9.8M to
+// 16.2M IDs, with fseventsd at 73-75% CPU. Past this bound one consumer
+// full-scan replaces the chase, like maxSurgicalHoles for live streams; a
+// chain that still shrinks is left to finish.
+const pollStuckAfter = 5 * time.Minute
+
+// pollStuck records the size of a deferred poll's range and reports whether
+// the chain has gone pollStuckAfter without a new smallest range.
+func (w *watch) pollStuck(gap uint64, now time.Time) bool {
+	if w.pollGapSince.IsZero() || gap < w.pollGapMin {
+		w.pollGapMin, w.pollGapSince = gap, now
+		return false
+	}
+	return now.Sub(w.pollGapSince) >= pollStuckAfter
+}
+
 // pollHistoryDone replaces the live-stream HistoryDone handling in poll
 // mode: persist the high-water mark, tick the consumer, stop the stream,
 // and schedule the next poll. If a drop flag was deferred during this
@@ -54,6 +74,20 @@ func (w *watch) pollHistoryDone(id uint64, d time.Duration) {
 			w.path, w.pendingFrom, w.pendingTarget, w.pendingCount)
 		w.hasPending = false
 		w.pendingCount = 0
+		var gap uint64
+		if id > from {
+			gap = id - from
+		}
+		if w.pollStuck(gap, time.Now()) {
+			healprintf("poll holes not converging path=%s from=%d head=%d: forwarding one root rescan\n", w.path, from, id)
+			from = id
+			w.pollGapSince = time.Time{}
+			// Through the dropped counter: it is retried until delivered.
+			w.dropped.Add(1)
+			w.flushDropped()
+		}
+	} else {
+		w.pollGapSince = time.Time{}
 	}
 	select {
 	case w.c <- &event{fse: FSEvent{Path: w.path + "/" + PollTickName, ID: id, Flags: uint32(FSEventsCreated | FSEventsIsFile)}, event: Create}:

@@ -110,6 +110,23 @@ func SetSinceEventID(id uint64) {
 	replayHistorical.Store(true)
 }
 
+// MoveSinceEventID replaces the seed set by SetSinceEventID, in either
+// direction, and keeps replay armed. For a caller that has processed every
+// event below id and is about to restart its watch: without it the restarted
+// stream replays everything since the position the process started from.
+func MoveSinceEventID(id uint64) {
+	if id == 0 {
+		return
+	}
+	atomic.StoreUint64(&since, id)
+	replayHistorical.Store(true)
+}
+
+// SinceEventID returns the journal position the next stream starts from.
+func SinceEventID() uint64 {
+	return atomic.LoadUint64(&since)
+}
+
 // ReplayEnabled reports whether historical event processing is currently
 // armed, i.e. whether a live drop flag will be healed by journal replay
 // rather than forwarded to the consumer for a full rescan.

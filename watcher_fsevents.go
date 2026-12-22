@@ -154,6 +154,11 @@ type watch struct {
 	// interval (poll mode). Set by fsevents.watch; a field so tests can
 	// stub it.
 	scheduleRestart func(fromID uint64, d time.Duration)
+	// pollGapMin is the smallest range (journal IDs from the hole to the
+	// head) of the current chain of polls with unresolved holes, reached at
+	// pollGapSince (zero: no chain). See pollStuck.
+	pollGapMin   uint64
+	pollGapSince time.Time
 	// pollGen invalidates superseded poll restart timers.
 	pollGen int
 }
