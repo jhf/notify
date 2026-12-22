@@ -89,8 +89,14 @@ func (w *watch) pollHistoryDone(id uint64, d time.Duration) {
 	} else {
 		w.pollGapSince = time.Time{}
 	}
+	// The next poll starts at from: everything below it has been delivered
+	// (see coveredID).
+	covered := id
+	if from < id {
+		covered = from
+	}
 	select {
-	case w.c <- &event{fse: FSEvent{Path: w.path + "/" + PollTickName, ID: id, Flags: uint32(FSEventsCreated | FSEventsIsFile)}, event: Create}:
+	case w.c <- &event{fse: FSEvent{Path: w.path + "/" + PollTickName, ID: covered, Flags: uint32(FSEventsCreated | FSEventsIsFile)}, event: Create}:
 	default:
 	}
 	if w.stream != nil {

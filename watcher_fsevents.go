@@ -230,6 +230,17 @@ func (w *watch) strip(base string, set uint32) uint32 {
 	return set
 }
 
+// coveredID limits the journal ID reported with an event to the start of an
+// unresolved hole. The consumer persists the highest ID it has processed as
+// the position to resume from after a restart; the events in the hole have not
+// been delivered yet, so a higher ID would make a restart skip them for good.
+func (w *watch) coveredID(id uint64) uint64 {
+	if w.hasPending && w.pendingFrom < id {
+		return w.pendingFrom
+	}
+	return id
+}
+
 // flushDropped emits one synthetic MustScanSubDirs event for the watched
 // root if earlier Dispatch sends found the consumer channel full. If the
 // channel is still full the count is kept and the next Dispatch retries, so
@@ -457,11 +468,13 @@ func (w *watch) Dispatch(ev []FSEvent) {
 		if e == 0 {
 			continue
 		}
+		fse := ev[i]
+		fse.ID = w.coveredID(fse.ID)
 		for _, e := range splitflags(e) {
 			dbgprintf("%d: single event: %v", ev[i].ID, Event(e))
 			select {
 			case w.c <- &event{
-				fse:   ev[i],
+				fse:   fse,
 				event: Event(e),
 			}:
 			default:

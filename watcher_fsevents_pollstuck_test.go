@@ -117,3 +117,47 @@ func TestPollStuckRescanSurvivesFullChannel(t *testing.T) {
 		t.Fatalf("%d root rescans after the channel drained, want 1", n)
 	}
 }
+
+// highestID drains c and returns the highest journal ID a consumer would
+// persist.
+func highestID(c chan EventInfo) uint64 {
+	var max uint64
+	for {
+		select {
+		case ei := <-c:
+			if id := ei.Sys().(interface{ EventID() uint64 }).EventID(); id > max {
+				max = id
+			}
+		default:
+			return max
+		}
+	}
+}
+
+// Events after an undelivered hole, and the poll's closing tick, must not
+// report IDs above the hole: the consumer persists the highest one, and a
+// restart would then skip the hole. Seen 2026-12-22: unresolved from
+// 827,236,508, resumed after a restart from 842,224,583.
+func TestReportedIDsStayBelowUnresolvedHole(t *testing.T) {
+	w, c, _ := pollStuckWatch(t)
+	created := uint32(FSEventsCreated | FSEventsIsFile)
+	w.replaying = true
+	w.Dispatch([]FSEvent{
+		{Path: "/watched/a", Flags: created, ID: 100},
+		{Path: "/watched/b", Flags: created | uint32(FSEventsMustScanSubDirs|FSEventsUserDropped), ID: 200},
+		{Path: "/watched/c", Flags: created, ID: 300},
+		{Flags: uint32(FSEventsHistoryDone), ID: 400},
+	})
+	if got := highestID(c); got != 100 {
+		t.Fatalf("highest reported ID = %d with a hole after 100", got)
+	}
+	// The follow-up poll delivers the hole; the position moves on.
+	w.replaying = true
+	w.Dispatch([]FSEvent{
+		{Path: "/watched/d", Flags: created, ID: 150},
+		{Flags: uint32(FSEventsHistoryDone), ID: 500},
+	})
+	if got := highestID(c); got != 500 {
+		t.Fatalf("highest reported ID = %d after the hole was delivered, want 500", got)
+	}
+}
