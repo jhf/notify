@@ -30,6 +30,7 @@ feature and is kept as a single branch; the pieces in order:
 | `fab8fd9` | Heal log names every root rescan sent without a heal attempt: the synthetic flag after a full consumer channel, and a drop flag without UserDropped (2026-12-11 21:39:18: one of them cost the Mac a full scan, unattributable) |
 | `4856f38` | Journal ID reset: a replay start above `FSEventsGetCurrentEventId` (fseventsd restarted its ID space, 2026-12-16: head 27.9M under a 3.54G cursor, 20 h of silently missed changes) forwards one root `EventIdsWrapped` and continues from the head; an undelivered signal keeps the cursor so the next poll retries |
 | `16b2be0` | A poll chain with unresolved holes that finds no smaller range for 5 minutes forwards one root rescan and continues from the head (2026-12-22: the range grew from 9.8M to 16.2M IDs in 15 minutes, fseventsd at 73-75% CPU). `MoveSinceEventID` lets a restarted watch start from what its consumer has processed |
+| `46e83fe` | Events and poll ticks after an undelivered hole report the start of the hole as their journal ID, so a consumer that persists the highest ID cannot resume past it (2026-12-22: resumed from 842,224,583 with a hole open from 827,236,508) |
 
 ## Headline results (in syncthing, on this fork, Oct 2026)
 
